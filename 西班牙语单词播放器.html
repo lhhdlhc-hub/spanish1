@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>西班牙语单词播放器</title>
+<style>
+:root{--bg:#f2f3f5;--card:#fafaf8;--ink:#111;--sub:#111;--line:#c9cbd0;--hl:#cfd0d8;--red:#e8352a;--bar:#7d6e8f;--barink:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1b1e;--card:#26272b;--ink:#f1f1f3;--sub:#f1f1f3;--line:#3a3b40;--hl:#3b3c46;--red:#ff6a5e;--bar:#4d4260;--barink:#fff}}
+:root[data-theme="dark"]{--bg:#1a1b1e;--card:#26272b;--ink:#f1f1f3;--sub:#f1f1f3;--line:#3a3b40;--hl:#3b3c46;--red:#ff6a5e;--bar:#4d4260;--barink:#fff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{flex:none;margin:8px 12px;display:flex;align-items:center;gap:10px}
+.chap{flex:1;background:var(--card);border:0;border-radius:28px;padding:14px 20px;font-size:18px;font-weight:600;color:var(--ink);text-align:left;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+.chap small{font-weight:400;opacity:.6;font-size:15px}
+main{flex:1;overflow-y:auto;overflow-x:hidden}
+.row{padding:22px 24px;border-bottom:1px solid var(--line);cursor:pointer;margin-left:0}
+.row .es{font-size:34px;line-height:1.25}
+.row .zh{font-size:34px;line-height:1.25}
+.row.on{background:var(--hl);color:var(--red)}
+@media (max-width:480px){.row .es,.row .zh{font-size:30px}}
+nav{flex:none;background:var(--bar);color:var(--barink);display:flex;justify-content:space-around;align-items:center;padding:14px 8px 12px}
+nav button{background:none;border:0;color:inherit;font:inherit;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:96px;cursor:pointer;opacity:.75}
+nav button.act{opacity:1}
+nav .ic{font-size:36px;line-height:40px;height:40px}
+nav .lb{font-size:17px}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:flex-end;z-index:20}
+#sheet.show{display:flex}
+#sheet ul{list-style:none;margin:0;padding:8px 0 calc(12px + env(safe-area-inset-bottom,0px));background:var(--card);width:100%;max-height:70%;overflow-y:auto;border-radius:24px 24px 0 0}
+#sheet li{padding:18px 24px;font-size:20px;display:flex;justify-content:space-between;border-bottom:1px solid var(--line);cursor:pointer}
+#sheet li.on{color:var(--red);font-weight:600}
+#sheet li span{opacity:.6;font-size:16px}
+button:focus-visible,.row:focus-visible,#sheet li:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
+</style>
+</head>
+<body>
+<header><button class="chap" id="chapBtn" aria-label="选择章节"><span id="chapTitle"></span><small id="chapCount"></small></button></header>
+<main id="list"></main>
+<nav>
+<button id="loopBtn" class="act" aria-label="切换单句循环或顺序播放"><span class="ic" id="loopIc">🔁</span><span class="lb" id="loopLb">顺序播放</span></button>
+<button id="playBtn" class="act" aria-label="播放"><span class="ic" id="playIc">▶</span><span class="lb" id="playLb">播放</span></button>
+<button id="speedBtn" class="act" aria-label="语速"><span class="ic" id="speedIc">0.6×</span><span class="lb">语速</span></button>
+</nav>
+<div id="sheet"><ul id="sheetList"></ul></div>
+<script>
+var CH=[
+["疑问词",[["Qué","什么"],["Quién","谁"],["Cuál","哪一个"],["Cuándo","什么时候"],["Dónde","哪里"],["Cómo","怎么"],["Cuánto","多少"],["Por qué","为什么"],["Para qué","为了什么"],["Adónde","去哪里"]]],
+["方位与副词",[["Aquí","这里"],["Allí","那里"],["Ahí","那边（离你近）"],["Cerca","近"],["Lejos","远"],["Dentro","里面"],["Fuera","外面"],["Arriba","上面"],["Abajo","下面"],["Delante","前面"],["Detrás","后面"],["Enfrente","对面"],["Al lado","旁边"],["A la derecha","在右边"],["A la izquierda","在左边"]]],
+["连词与连接词",[["Y","和"],["O","或者"],["Pero","但是"],["Porque","因为"],["Aunque","虽然"],["Mientras","当……的时候"],["Cuando","当……时"],["Si","如果"],["Entonces","然后；那么"],["Además","此外"],["También","也"],["Tampoco","也不"],["Sin embargo","然而"],["Por eso","所以"],["Así que","因此"]]],
+["时间与频率",[["Siempre","总是"],["Nunca","从不"],["A veces","有时"],["A menudo","经常"],["Ahora","现在"],["Luego","然后"],["Pronto","很快"],["Antes","以前"],["Después","以后"],["Hoy","今天"],["Mañana","明天；早上"],["Ayer","昨天"],["Ya","已经"],["Todavía","仍然"],["Temprano","早"],["Tarde","晚"]]],
+["核心动词",[["Ser","是（本质）"],["Estar","在；处于"],["Tener","有"],["Hacer","做"],["Ir","去"],["Venir","来"],["Decir","说"],["Poder","能够"],["Querer","想要"],["Saber","知道"],["Ver","看见"],["Dar","给"],["Poner","放"],["Salir","出去"],["Volver","回来"]]],
+["家人与人",[["La madre","母亲"],["El padre","父亲"],["El hijo","儿子"],["La hija","女儿"],["El hermano","兄弟"],["La hermana","姐妹"],["El abuelo","爷爷；外公"],["La abuela","奶奶；外婆"],["El amigo","朋友"],["El vecino","邻居"],["El maestro","老师"],["El médico","医生"],["El niño","男孩"],["La niña","女孩"]]],
+["食物与饮料",[["El pan","面包"],["El arroz","米饭"],["La carne","肉"],["El pollo","鸡肉"],["El pescado","鱼"],["El huevo","鸡蛋"],["La leche","牛奶"],["El agua","水"],["El café","咖啡"],["El té","茶"],["La fruta","水果"],["La manzana","苹果"],["La verdura","蔬菜"],["El queso","奶酪"],["El vino","葡萄酒"]]],
+["数字",[["Uno","一"],["Dos","二"],["Tres","三"],["Cuatro","四"],["Cinco","五"],["Seis","六"],["Siete","七"],["Ocho","八"],["Nueve","九"],["Diez","十"],["Veinte","二十"],["Treinta","三十"],["Cien","一百"],["Mil","一千"]]]
+];
+var X={
+"日常动作":"comer:吃,beber:喝,cocinar:做饭,dormir:睡觉,despertar:醒来,levantar:抬起,lavar:洗,limpiar:打扫,vestir:穿衣,abrir:打开,cerrar:关上,entrar:进入,subir:上去,bajar:下去,caminar:走路,correr:跑,saltar:跳,nadar:游泳,bailar:跳舞,cantar:唱歌,jugar:玩,sentarse:坐下,mirar:看,escuchar:听,tocar:触摸,buscar:寻找,mover:移动,cambiar:改变,usar:使用,tirar:扔,coger:拿,empujar:推,cortar:切,romper:打破,llenar:装满,guardar:保存,llevar:带走,llegar:到达,pasar:经过,esperar:等待",
+"交流与思考":"hablar:说话,contar:讲述,preguntar:询问,responder:回答,explicar:解释,llamar:呼叫,gritar:喊叫,reír:笑,llorar:哭,escribir:写,leer:读,entender:理解,recordar:记得,olvidar:忘记,aprender:学习,enseñar:教,estudiar:学习,pensar:思考,creer:相信,sentir:感觉,decidir:决定,elegir:选择,preferir:更喜欢,gustar:喜欢,amar:爱,odiar:恨,ayudar:帮助,necesitar:需要",
+"生活与工作动词":"vivir:生活,nacer:出生,morir:死亡,trabajar:工作,ganar:赢；挣,perder:失去,comprar:买,vender:卖,pagar:付款,costar:花费,gastar:花钱,ahorrar:节省,enviar:发送,recibir:收到,construir:建造,crear:创造,viajar:旅行,visitar:拜访,conducir:驾驶,volar:飞,descansar:休息,celebrar:庆祝,conseguir:获得,intentar:尝试,evitar:避免,permitir:允许",
+"身体与健康":"el cuerpo:身体,la cabeza:头,el pelo:头发,la cara:脸,el ojo:眼睛,la oreja:耳朵,la nariz:鼻子,la boca:嘴,el diente:牙齿,el cuello:脖子,el hombro:肩膀,el brazo:手臂,la mano:手,el dedo:手指,la espalda:背,la pierna:腿,la rodilla:膝盖,el pie:脚,la piel:皮肤,el corazón:心脏,la sangre:血,la salud:健康,la fiebre:发烧,el dolor:疼痛,la medicina:药",
+"家与家具":"la casa:房子,la habitación:房间,el baño:浴室,la cocina:厨房,el jardín:花园,el techo:屋顶,el suelo:地板,la pared:墙,la puerta:门,la ventana:窗户,la escalera:楼梯,la llave:钥匙,la cama:床,la mesa:桌子,la silla:椅子,el sofá:沙发,la luz:灯；光,el espejo:镜子,el armario:衣柜,la toalla:毛巾,el jabón:肥皂,el teléfono:电话,el reloj:钟表",
+"衣物与物品":"la ropa:衣服,la camisa:衬衫,los pantalones:裤子,la falda:裙子,el vestido:连衣裙,el abrigo:大衣,el sombrero:帽子,el zapato:鞋,el cinturón:腰带,el bolsillo:口袋,el paraguas:雨伞,las gafas:眼镜,el dinero:钱,el precio:价格,el regalo:礼物,el libro:书,el papel:纸,el bolígrafo:圆珠笔,el mapa:地图,la maleta:行李箱,la mochila:背包,la tarjeta:卡片",
+"学校与工作":"la escuela:学校,la clase:课堂,la lección:课程,la palabra:单词,la frase:句子,la pregunta:问题,la respuesta:答案,el examen:考试,la tarea:作业,la biblioteca:图书馆,el trabajo:工作,la oficina:办公室,la empresa:公司,la tienda:商店,el banco:银行,el sueldo:工资,la reunión:会议,el jefe:老板,el cliente:顾客,el idioma:语言",
+"地点与城市":"la ciudad:城市,el pueblo:村镇,el país:国家,la calle:街道,el puente:桥,la esquina:拐角,el edificio:建筑,la iglesia:教堂,el museo:博物馆,el cine:电影院,el parque:公园,la playa:海滩,el aeropuerto:机场,la estación:车站,el hotel:酒店,el correo:邮局,el supermercado:超市,la panadería:面包店,la farmacia:药店,el barrio:街区,el centro:市中心,la dirección:地址",
+"自然与天气":"el sol:太阳,la luna:月亮,la estrella:星星,el cielo:天空,la nube:云,la lluvia:雨,la nieve:雪,el viento:风,la tormenta:暴风雨,el hielo:冰,el fuego:火,el tiempo:天气；时间,la primavera:春天,el verano:夏天,el otoño:秋天,el invierno:冬天,la montaña:山,el río:河,el lago:湖,el mar:海,el bosque:森林,el árbol:树,la flor:花,la hierba:草,la piedra:石头",
+"动物":"el perro:狗,el gato:猫,el pájaro:鸟,el pez:鱼,el caballo:马,la vaca:奶牛,el cerdo:猪,la oveja:绵羊,la gallina:母鸡,el pato:鸭子,el conejo:兔子,el ratón:老鼠,el mono:猴子,el oso:熊,el león:狮子,el elefante:大象,el lobo:狼,la serpiente:蛇,la tortuga:乌龟,la abeja:蜜蜂,la mariposa:蝴蝶",
+"交通与旅行":"el coche:汽车,el autobús:公共汽车,el tren:火车,la bicicleta:自行车,la moto:摩托车,el taxi:出租车,el metro:地铁,el avión:飞机,el barco:船,el tráfico:交通,el motor:发动机,la rueda:轮子,el asiento:座位,el pasajero:乘客,el viaje:旅行,las vacaciones:假期,el pasaporte:护照,el equipaje:行李,el vuelo:航班,la ruta:路线,la reserva:预订",
+"星期与月份":"lunes:星期一,martes:星期二,miércoles:星期三,jueves:星期四,viernes:星期五,sábado:星期六,domingo:星期日,enero:一月,febrero:二月,marzo:三月,abril:四月,mayo:五月,junio:六月,julio:七月,agosto:八月,septiembre:九月,octubre:十月,noviembre:十一月,diciembre:十二月",
+"颜色与形状":"el color:颜色,rojo:红色,naranja:橙色,amarillo:黄色,verde:绿色,azul:蓝色,morado:紫色,rosa:粉色,marrón:棕色,negro:黑色,blanco:白色,gris:灰色,el círculo:圆形,el cuadrado:正方形,el triángulo:三角形,la línea:线,la forma:形状,el tamaño:大小",
+"形容词：性质":"grande:大的,pequeño:小的,alto:高的,bajo:矮的,largo:长的,corto:短的,ancho:宽的,estrecho:窄的,lleno:满的,vacío:空的,fácil:容易的,difícil:困难的,fuerte:强的,débil:弱的,pesado:重的,ligero:轻的,bueno:好的,malo:坏的,mejor:更好的,peor:更差的,hermoso:美丽的,feo:丑的,limpio:干净的,sucio:脏的,nuevo:新的,viejo:旧的,joven:年轻的,caliente:热的,frío:冷的,mojado:湿的,seco:干的,dulce:甜的,salado:咸的,delicioso:美味的,barato:便宜的,caro:贵的,rápido:快的,lento:慢的,seguro:安全的,peligroso:危险的,importante:重要的,útil:有用的,famoso:著名的,raro:稀有的,diferente:不同的,posible:可能的",
+"形容词：情感与性格":"feliz:快乐的,contento:高兴的,triste:悲伤的,enojado:生气的,asustado:害怕的,preocupado:担心的,nervioso:紧张的,sorprendido:惊讶的,emocionado:激动的,aburrido:无聊的,cansado:累的,hambriento:饥饿的,orgulloso:骄傲的,tímido:害羞的,amable:友善的,educado:有礼貌的,grosero:粗鲁的,honesto:诚实的,valiente:勇敢的,inteligente:聪明的,tonto:傻的,gracioso:有趣的,serio:严肃的,perezoso:懒惰的,paciente:有耐心的,generoso:慷慨的,creativo:有创造力的,curioso:好奇的,afortunado:幸运的,loco:疯狂的",
+"副词":"muy:很,realmente:真正地,bastante:相当,demasiado:太,casi:几乎,solo:只,incluso:甚至,completamente:完全地,exactamente:确切地,especialmente:尤其,apenas:几乎不,bien:好地,mal:差地,rápidamente:快速地,lentamente:慢慢地,fácilmente:容易地,juntos:一起,quizás:也许,probablemente:大概,ciertamente:当然,generalmente:通常,simplemente:简单地,de repente:突然,finalmente:最终,otra vez:再一次"
+};
+for(var k in X)CH.push([k,X[k].split(",").map(function(p){var a=p.split(":");return[a[0],a[1]]})]);
+var SP=[0.5,0.6,0.7,0.8,0.9,1.0];
+var ch=0,idx=0,playing=false,loop=false,si=1,tok=0,timer=null;
+var $=function(i){return document.getElementById(i)};
+var synth=window.speechSynthesis;
+function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+(function(){var s=load("es-speed");if(s!==null&&SP[+s]!==undefined)si=+s;var l=load("es-loop");loop=l==="1";var c=load("es-ch");if(c!==null&&CH[+c])ch=+c})();
+function items(){return CH[ch][1]}
+function render(){
+ $("chapTitle").textContent=(ch+1)+". "+CH[ch][0];
+ $("chapCount").textContent=items().length+" 个词 ▾";
+ var h="";items().forEach(function(w,i){h+='<div class="row'+(i===idx?' on':'')+'" tabindex="0" data-i="'+i+'"><div class="es">'+w[0]+'</div><div class="zh">'+w[1]+'</div></div>'});
+ $("list").innerHTML=h;$("list").scrollTop=0;
+ $("speedIc").textContent=SP[si].toFixed(1)+"×";
+ syncLoop();
+ syncPlay();
+}
+function syncPlay(){$("playIc").textContent=playing?"⏸":"▶";$("playLb").textContent=playing?"暂停":"播放"}
+function mark(){
+ var rows=$("list").children;
+ for(var i=0;i<rows.length;i++)rows[i].classList.toggle("on",i===idx);
+ if(rows[idx])rows[idx].scrollIntoView({block:"center",behavior:"smooth"});
+}
+function pickVoice(){
+ var vs=synth.getVoices(),v=null;
+ for(var i=0;i<vs.length;i++){if(vs[i].lang&&vs[i].lang.toLowerCase().indexOf("es")===0){if(!v||vs[i].lang==="es-ES")v=vs[i]}}
+ return v;
+}
+function speak(i){
+ if(!synth){return}
+ clearTimeout(timer);tok++;var my=tok;synth.cancel();
+ idx=i;mark();
+ var u=new SpeechSynthesisUtterance(items()[i][0]);
+ u.lang="es-ES";var v=pickVoice();if(v)u.voice=v;u.rate=SP[si];
+ u.onend=function(){
+  if(my!==tok||!playing)return;
+  timer=setTimeout(function(){
+   if(my!==tok||!playing)return;
+   if(loop){speak(idx)}
+   else if(idx<items().length-1){speak(idx+1)}
+   else{playing=false;syncPlay()}
+  },700);
+ };
+ u.onerror=function(){};
+ synth.speak(u);
+}
+function stop(){playing=false;tok++;clearTimeout(timer);if(synth)synth.cancel();syncPlay()}
+$("list").addEventListener("click",function(e){
+ var r=e.target.closest(".row");if(!r)return;
+ playing=true;syncPlay();speak(+r.getAttribute("data-i"));
+});
+$("list").addEventListener("keydown",function(e){
+ if(e.key==="Enter"||e.key===" "){var r=e.target.closest(".row");if(r){e.preventDefault();playing=true;syncPlay();speak(+r.getAttribute("data-i"))}}
+});
+$("playBtn").onclick=function(){
+ if(!synth){alert("当前浏览器不支持语音朗读");return}
+ if(playing){stop()}else{playing=true;syncPlay();speak(idx)}
+};
+function syncLoop(){$("loopIc").textContent=loop?"🔂":"🔁";$("loopLb").textContent=loop?"单句循环":"顺序播放"}
+$("loopBtn").onclick=function(){loop=!loop;store("es-loop",loop?"1":"0");syncLoop()};
+$("speedBtn").onclick=function(){
+ si=(si+1)%SP.length;store("es-speed",si);$("speedIc").textContent=SP[si].toFixed(1)+"×";
+ if(playing)speak(idx);
+};
+function openSheet(){
+ var h="";CH.forEach(function(c,i){h+='<li tabindex="0" data-c="'+i+'" class="'+(i===ch?'on':'')+'">'+(i+1)+". "+c[0]+"<span>"+c[1].length+" 个词</span></li>"});
+ $("sheetList").innerHTML=h;$("sheet").classList.add("show");
+}
+$("chapBtn").onclick=openSheet;
+$("sheet").addEventListener("click",function(e){
+ var li=e.target.closest("li");
+ if(li){stop();ch=+li.getAttribute("data-c");idx=0;store("es-ch",ch);render()}
+ $("sheet").classList.remove("show");
+});
+if(synth&&synth.onvoiceschanged!==undefined){synth.onvoiceschanged=function(){}}
+render();
+</script>
+</body>
+</html>
